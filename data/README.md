@@ -14,3 +14,9 @@ The raw data files are **not** stored in this repository. Download them into thi
 ## Monthly economic series: `India_monthly_data.csv`
 - Same compilation by Robbie Andrew (`India_monthly_data.csv`, metadata in `India_monthly_metadata.json`), same no-licence caveat: cite and do not redistribute.
 - Series used: Eight Core Industries index (Office of the Economic Advisor, Ministry of Commerce and Industry) and petroleum product consumption (Petroleum Planning & Analysis Cell, Ministry of Petroleum and Natural Gas).
+
+## Hourly weather: `data/weather/<city>.csv`
+- Source: Open-Meteo Historical Weather API (ERA5 reanalysis, Copernicus / ECMWF), CC BY 4.0, free for non-commercial use. Attribution: Open-Meteo.com.
+- Variables: temperature (2 m), relative humidity (2 m), precipitation, cloud cover. Timestamps are in Indian Standard Time.
+- Cities and weights: `config/cities.csv`.
+- Download with `python scripts/fetch_weather.py` (standard library only). Try `--test` first: one city, one month.
