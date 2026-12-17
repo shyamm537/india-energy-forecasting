@@ -1,0 +1,8 @@
+# Raw data is not redistributed: see data/README.md
+data/*
+!data/README.md
+*.csv
+.ipynb_checkpoints/
+__pycache__/
+.venv/
+.env
