@@ -1,0 +1,29 @@
+region,city,state_group,latitude,longitude,population,state_share_of_region_pct,weight
+NR,Lucknow,Uttar Pradesh,26.839,80.923,2472011,31.7,0.1761
+NR,Kanpur,Uttar Pradesh,26.465,80.35,2823249,31.7,0.1761
+NR,Jaipur,Rajasthan,26.92,75.788,3046163,21.9,0.2433
+NR,Ludhiana,Punjab,30.912,75.854,1618879,15.2,0.1689
+NR,Gurugram,Haryana,28.46,77.026,886519,13.7,0.1522
+NR,Delhi,Delhi,28.652,77.231,11034555,7.5,0.0833
+WR,Mumbai,Maharashtra,19.073,72.883,12691836,40.5,0.1364
+WR,Pune,Maharashtra,18.52,73.855,3124458,40.5,0.1364
+WR,Nagpur,Maharashtra,21.146,79.085,2405665,40.5,0.1364
+WR,Ahmedabad,Gujarat,23.026,72.587,6357693,30.6,0.1545
+WR,Surat,Gujarat,21.196,72.83,4591246,30.6,0.1545
+WR,Indore,Madhya Pradesh,22.718,75.833,1994397,19.8,0.1
+WR,Bhopal,Madhya Pradesh,23.255,77.403,1798218,19.8,0.1
+WR,Raipur,Chhattisgarh,21.233,81.633,1027264,8.1,0.0818
+SR,Chennai,Tamil Nadu,13.088,80.278,4681087,30.1,0.1519
+SR,Coimbatore,Tamil Nadu,11.006,76.966,2136916,30.1,0.1519
+SR,Bengaluru,Karnataka,12.972,77.594,8495492,22.4,0.226
+SR,Hyderabad,Telangana,17.384,78.456,6993262,20.6,0.2079
+SR,Visakhapatnam,Andhra Pradesh,17.68,83.202,1063178,18.8,0.1897
+SR,Kochi,Kerala,9.94,76.26,633553,7.2,0.0727
+ER,Kolkata,West Bengal,22.563,88.363,4631392,35.3,0.3541
+ER,Patna,Bihar,25.594,85.136,1684297,22.9,0.2297
+ER,Bhubaneswar,Odisha,20.272,85.834,885363,21.5,0.2156
+ER,Ranchi,Jharkhand + DVC,23.343,85.309,1120374,20.0,0.1003
+ER,Jamshedpur,Jharkhand + DVC,22.803,86.185,1339438,20.0,0.1003
+NER,Guwahati,Assam,26.184,91.746,962334,62.3,0.7672
+NER,Shillong,Meghalaya,25.569,91.883,143229,10.1,0.1244
+NER,Agartala,Tripura,23.836,91.279,400004,8.8,0.1084
