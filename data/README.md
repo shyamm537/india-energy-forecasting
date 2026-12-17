@@ -10,3 +10,7 @@ The raw data files are **not** stored in this repository. Download them into thi
 ## COVID-19 policy levels: `OxCGRT_fullwithnotes_IND_v1.csv`
 - Oxford COVID-19 Government Response Tracker, file `data/subnat_fullwithnotes/OxCGRT_fullwithnotes_IND_v1.csv` in https://github.com/OxCGRT/covid-policy-dataset (about 23 MB). Licence CC BY 4.0.
 - Cite: Hale et al. (2021), "A global panel database of pandemic policies (Oxford COVID-19 Government Response Tracker)", Nature Human Behaviour.
+
+## Monthly economic series: `India_monthly_data.csv`
+- Same compilation by Robbie Andrew (`India_monthly_data.csv`, metadata in `India_monthly_metadata.json`), same no-licence caveat: cite and do not redistribute.
+- Series used: Eight Core Industries index (Office of the Economic Advisor, Ministry of Commerce and Industry) and petroleum product consumption (Petroleum Planning & Analysis Cell, Ministry of Petroleum and Natural Gas).
