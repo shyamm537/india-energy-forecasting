@@ -11,4 +11,4 @@ Work in progress. Goal: forecast daily electricity demand for India's regional g
 Raw data is not included. See [`data/README.md`](data/README.md) for sources, citations and download instructions. COVID lockdown date sources are collected in [`docs/lockdown_date_sources.md`](docs/lockdown_date_sources.md).
 
 ## Running the notebook
-Put the three CSV files in `data/` (see `data/README.md`), then open the notebooks in Jupyter (needs pandas, numpy, matplotlib).
+Put the three CSV files in `data/` (see `data/README.md`), then open the notebooks in Jupyter (install with `pip install -r requirements.txt`: pandas, numpy, matplotlib, statsmodels).
