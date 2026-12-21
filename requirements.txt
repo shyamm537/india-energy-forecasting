@@ -3,3 +3,4 @@ numpy
 matplotlib
 statsmodels
 jupyter
+python-dotenv
