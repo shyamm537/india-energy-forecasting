@@ -33,20 +33,36 @@ def yesterday(train, test):
     return lagged.loc[test.index]
 
 
-def backtest(fit_predict, df=None, start="2018-01-01", step=30):
-    """Return a frame with columns actual, forecast over (region, date), from `start` onwards."""
+def backtest(fit_predict, df=None, start="2018-01-01", step=30, cache=None, budget=None):
+    """Return a frame with columns actual, forecast over (region, date), from `start` onwards.
+
+    cache: path of a pickle that stores finished blocks, so a long run can be resumed after an interruption.
+    budget: stop after this many seconds (the cache keeps what is done; call again to continue); returns None
+    until every block is finished."""
+    import os, pickle, time
     df = build_features() if df is None else df
     dates = df.index.get_level_values("date")
     block_starts = pd.date_range(start, dates.max(), freq=f"{step}D")
+    done = pickle.load(open(cache, "rb")) if cache and os.path.exists(cache) else {}
+    t0 = time.time()
     out = []
     for b in block_starts:
+        if b in done:
+            out.append(done[b])
+            continue
+        if budget is not None and time.time() - t0 > budget:
+            return None
         in_train = dates < b
         in_test = (dates >= b) & (dates < b + pd.Timedelta(days=step))
         train, test = df[in_train], df[in_test]
         if test.empty:
             continue
         pred = fit_predict(train, test).reindex(test.index)
-        out.append(pd.DataFrame({"actual": test["energy"], "forecast": pred}))
+        block = pd.DataFrame({"actual": test["energy"], "forecast": pred})
+        out.append(block)
+        if cache:
+            done[b] = block
+            pickle.dump(done, open(cache, "wb"))
     return pd.concat(out)
 
 
@@ -56,9 +72,12 @@ def mape(res):
     return float((100 * (r.forecast - r.actual).abs() / r.actual).mean())
 
 
-def evaluate(fit_predict, df=None, start="2018-01-01", step=30):
-    """MAPE (%) per region (rows) and period (columns), plus the number of missing forecasts."""
-    res = backtest(fit_predict, df, start, step)
+def evaluate(fit_predict, df=None, start="2018-01-01", step=30, cache=None, budget=None):
+    """MAPE (%) per region (rows) and period (columns), plus the number of missing forecasts.
+    With cache and budget (see backtest) it returns None until the run has finished."""
+    res = backtest(fit_predict, df, start, step, cache, budget)
+    if res is None:
+        return None
     dates = res.index.get_level_values("date")
     table = {}
     for name, (a, b) in PERIODS.items():
@@ -96,9 +115,9 @@ def paired_diff(res_a, res_b, block=30, n_boot=2000, seed=0):
     return round(float(d.mean()), 3), round(float(lo), 3), round(float(hi), 3), round(float((means > 0).mean()), 3)
 
 
-def check_no_leak(fit_predict, df=None, probe="2023-06-15", step=30):
-    """Day-ahead leakage test: change energy on one day to a huge value; forecasts for that day
-    and earlier must not move (a model that uses same-day energy would change them)."""
+def check_no_leak(fit_predict, df=None, probe="2023-06-15", step=30, gap=1):
+    """Leakage test: change energy on one day to a huge value; forecasts for that day and the next gap-1 days
+    must not move (gap=1: day-ahead with yesterday known; gap=2: demand known only through D-2)."""
     df = build_features() if df is None else df
     d = pd.Timestamp(probe)
     b = d - pd.Timedelta(days=5)
@@ -109,10 +128,10 @@ def check_no_leak(fit_predict, df=None, probe="2023-06-15", step=30):
     test2 = test.copy()
     test2.loc[test2.index.get_level_values("date") == d, "energy"] = 1e9
     changed = fit_predict(train, test2)
-    upto = base.index.get_level_values("date") <= d
+    upto = base.index.get_level_values("date") <= d + pd.Timedelta(days=gap - 1)
     diff = (base[upto] - changed[upto]).abs().max()
     if pd.notna(diff) and diff > 1e-6:
-        raise AssertionError(f"Leak: forecasts for dates <= {d.date()} changed by up to {diff:.3g} "
+        raise AssertionError(f"Leak: forecasts for dates <= {(d + pd.Timedelta(days=gap - 1)).date()} changed by up to {diff:.3g} "
                              "when that day's energy was altered.")
     print("no leak detected")
 

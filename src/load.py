@@ -87,16 +87,16 @@ def load_covid_levels(path, energy):
     return lv.reindex(full).fillna(0.0).rename_axis("date")
 
 
-def build_features(start="2016-01-01"):
+def build_features(start="2016-01-01", weather_path=None):
     """Long table indexed by (region, date) with energy, calendar, COVID level and weather features.
 
     Columns: energy (MU), dow (0=Mon), doy, covid_c6, covid_c2, then the 11 weather features
-    (t_mean_w ... cloud_w) for the region. Weather columns are same-day observed values, so a live
+    (t_mean_w ... cloud_w) for the region. `weather_path` overrides WEATHER_DATA (e.g. a forecast-based file). Weather columns are same-day observed values, so a live
     day-ahead forecast would need weather *forecasts* in their place.
     """
     p = get_paths()
     energy = load_energy(p["ENERGY_DATA"])
-    weather = load_weather(p["WEATHER_DATA"])
+    weather = load_weather(weather_path or p["WEATHER_DATA"])
     covid = load_covid_levels(p["COVID_DATA"], energy)
 
     days = pd.date_range(start, energy.index.max(), freq="D")  # explicit daily grid: gaps stay NaN
