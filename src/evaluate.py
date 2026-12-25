@@ -12,10 +12,19 @@ Usage:
     res = evaluate(yesterday)            # per-region MAPE for several periods
     check_no_leak(yesterday)             # raises if the model peeks at same-day energy
 """
+import hashlib
+import os
+import pickle
+import sys
+import time
+import types
+
 import numpy as np
 import pandas as pd
 
 from load import REGIONS, build_features
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 PERIODS = {
     "all": ("2018-01-01", None),
@@ -33,17 +42,97 @@ def yesterday(train, test):
     return lagged.loc[test.index]
 
 
+def _is_project_code(fn):
+    """True for functions written in this project or a notebook, False for library functions (pandas, numpy, ...)."""
+    path = getattr(sys.modules.get(fn.__module__), "__file__", None)
+    return path is None or (os.path.abspath(path).startswith(PROJECT_ROOT) and "site-packages" not in path)
+
+
+def _names(code):
+    """Every global and attribute name a code object uses, including the functions defined inside it."""
+    names = set(code.co_names)
+    for c in code.co_consts:
+        if isinstance(c, types.CodeType):
+            names |= _names(c)
+    return names
+
+
+def _hash_into(h, obj, seen):
+    """Add obj to the hash h. For a function that means its code, its settings and the project functions it calls."""
+    if isinstance(obj, types.FunctionType):
+        h.update(f"function {obj.__module__}.{obj.__qualname__}".encode())
+        if id(obj) in seen or not _is_project_code(obj):
+            return
+        seen.add(id(obj))
+        cells = [c.cell_contents for c in obj.__closure__ or ()]
+        for part in (obj.__code__, obj.__defaults__, obj.__kwdefaults__, cells):
+            _hash_into(h, part, seen)
+        names = sorted(_names(obj.__code__))
+        for n in names:
+            value = obj.__globals__.get(n)
+            if isinstance(value, types.ModuleType):  # called as module.function
+                for m in names:
+                    f = getattr(value, m, None)
+                    if isinstance(f, types.FunctionType) and _is_project_code(f):
+                        _hash_into(h, f, seen)
+            elif n in obj.__globals__:
+                h.update(n.encode())
+                _hash_into(h, value, seen)
+    elif isinstance(obj, types.CodeType):
+        h.update(obj.co_code)
+        _hash_into(h, [obj.co_names, obj.co_varnames, obj.co_consts], seen)
+    elif isinstance(obj, (pd.DataFrame, pd.Series)):
+        columns = obj.columns if isinstance(obj, pd.DataFrame) else [obj.name]
+        h.update(repr(list(columns)).encode())
+        h.update(pd.util.hash_pandas_object(obj, index=True).values.tobytes())
+    elif isinstance(obj, dict):
+        _hash_into(h, list(obj.items()), seen)
+    elif isinstance(obj, (set, frozenset)):
+        _hash_into(h, sorted(obj, key=repr), seen)
+    elif isinstance(obj, (list, tuple)):
+        h.update(f"{type(obj).__name__} {len(obj)}".encode())
+        for x in obj:
+            _hash_into(h, x, seen)
+    elif obj is None or isinstance(obj, (str, bytes, bool, int, float)):
+        h.update(f"{type(obj).__name__} {obj!r}".encode())
+    else:
+        try:
+            h.update(pickle.dumps(obj))
+        except Exception as e:
+            raise TypeError(f"cannot identify a model that uses {type(obj).__name__}; run it without a cache") from e
+
+
+def run_key(fit_predict, df, start, step):
+    """Identifies one back-test: changes when the model's code or settings, the data, the start or the step change."""
+    h = hashlib.sha256()
+    _hash_into(h, [fit_predict, df, str(pd.Timestamp(start)), step], set())
+    return h.hexdigest()
+
+
+def _load_cache(cache, key):
+    """Finished blocks stored in `cache`, or none if the file comes from another model, data set, start or step."""
+    if not os.path.exists(cache):
+        return {}
+    with open(cache, "rb") as f:
+        saved = pickle.load(f)
+    if saved.get("key") == key:
+        return saved["blocks"]
+    print(f"cache {cache} is from a different model, data or refit interval: starting again")
+    return {}
+
+
 def backtest(fit_predict, df=None, start="2018-01-01", step=30, cache=None, budget=None):
     """Return a frame with columns actual, forecast over (region, date), from `start` onwards.
 
-    cache: path of a pickle that stores finished blocks, so a long run can be resumed after an interruption.
+    cache: path of a pickle that stores finished blocks, so a long run can be resumed after an interruption. The
+    blocks are only reused for the same model, data, start and step (see run_key); otherwise the run starts again.
     budget: stop after this many seconds (the cache keeps what is done; call again to continue); returns None
     until every block is finished."""
-    import os, pickle, time
     df = build_features() if df is None else df
     dates = df.index.get_level_values("date")
     block_starts = pd.date_range(start, dates.max(), freq=f"{step}D")
-    done = pickle.load(open(cache, "rb")) if cache and os.path.exists(cache) else {}
+    key = run_key(fit_predict, df, start, step) if cache else None
+    done = _load_cache(cache, key) if cache else {}
     t0 = time.time()
     out = []
     for b in block_starts:
@@ -62,7 +151,8 @@ def backtest(fit_predict, df=None, start="2018-01-01", step=30, cache=None, budg
         out.append(block)
         if cache:
             done[b] = block
-            pickle.dump(done, open(cache, "wb"))
+            with open(cache, "wb") as f:
+                pickle.dump({"key": key, "blocks": done}, f)
     return pd.concat(out)
 
 
@@ -117,7 +207,8 @@ def paired_diff(res_a, res_b, block=30, n_boot=2000, seed=0):
 
 def check_no_leak(fit_predict, df=None, probe="2023-06-15", step=30, gap=1):
     """Leakage test: change energy on one day to a huge value; forecasts for that day and the next gap-1 days
-    must not move (gap=1: day-ahead with yesterday known; gap=2: demand known only through D-2)."""
+    must not move (gap=1: day-ahead with yesterday known; gap=2: demand known only through D-2). Two parts:
+    a day inside the test block, then each training day that is still unknown at the block's first deadline."""
     df = build_features() if df is None else df
     d = pd.Timestamp(probe)
     b = d - pd.Timedelta(days=5)
@@ -125,14 +216,23 @@ def check_no_leak(fit_predict, df=None, probe="2023-06-15", step=30, gap=1):
     train = df[dates < b]
     test = df[(dates >= b) & (dates < b + pd.Timedelta(days=step))]
     base = fit_predict(train, test)
-    test2 = test.copy()
-    test2.loc[test2.index.get_level_values("date") == d, "energy"] = 1e9
-    changed = fit_predict(train, test2)
-    upto = base.index.get_level_values("date") <= d + pd.Timedelta(days=gap - 1)
-    diff = (base[upto] - changed[upto]).abs().max()
-    if pd.notna(diff) and diff > 1e-6:
-        raise AssertionError(f"Leak: forecasts for dates <= {(d + pd.Timedelta(days=gap - 1)).date()} changed by up to {diff:.3g} "
-                             "when that day's energy was altered.")
+
+    def altered(part, day):
+        out = part.copy()
+        out.loc[out.index.get_level_values("date") == day, "energy"] = 1e9
+        return out
+
+    unknown_train_days = [b - pd.Timedelta(days=i) for i in range(1, gap)]
+    for day in [d] + unknown_train_days:
+        changed = fit_predict(altered(train, day), altered(test, day))
+        last = day + pd.Timedelta(days=gap - 1)
+        upto = base.index.get_level_values("date") <= last
+        before, after = base[upto], changed[upto]
+        moved = (before - after).abs() > 1e-6
+        moved |= before.isna() != after.isna()  # a forecast that disappears or appears has moved too
+        if moved.any():
+            raise AssertionError(f"Leak: {int(moved.sum())} forecasts for dates <= {last.date()} changed when the energy "
+                                 f"of {day.date()} was altered.")
     print("no leak detected")
 
 

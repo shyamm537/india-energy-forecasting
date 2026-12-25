@@ -5,12 +5,16 @@ complete day of demand is D-2 (`gap=2`). Weather comes from the feature table pa
 (observed, or archived forecasts built with weather_features.py), used as-is for day D.
 
     from daily_v2 import make_daily
-    evaluate(make_daily(), df=df_forecast_weather, start="2019-01-01")
+    evaluate(make_daily(), df=df_forecast_weather, start="2019-01-01", step=REFIT_DAYS)
     check_no_leak(make_daily(), gap=2)
 
 Per region: OLS on log demand with lags {gap, 7, 357, 364, 371}, the 357/364/371 mean x growth, day-of-week dummies and the
 pruned weather inputs, then an AR correction on residuals at lag `gap`. With cv=True the growth window and ridge alpha are
 chosen inside every refit by blocked forward cross-validation on the training rows only.
+
+The model is refitted every REFIT_DAYS days (interval comparison: refit_test.py). The harness passes every day before a block
+as training data, but at the deadline of the block's first day the demand of D-1 is still unknown, so with drop_unknown=True
+the fit leaves out the newest gap-1 training days.
 """
 import numpy as np
 import pandas as pd
@@ -18,6 +22,7 @@ import pandas as pd
 from load import REGIONS
 
 WEATHER = ["t_max_w", "cdd_w", "cdd_3d", "precip_w", "rain_share"]
+REFIT_DAYS = 7
 
 
 def _wide(series_long):
@@ -42,9 +47,11 @@ def features(full, gap=2, window=28, weather=WEATHER):
     X = pd.concat(cols.values(), axis=1).reindex(full.index)
     for d in range(1, 7):
         X[f"dow{d}"] = (full["dow"] == d).astype(float)
+    missing = [c for c in weather if c not in full.columns]
+    if missing:
+        raise KeyError(f"model inputs missing from the feature table: {missing}")
     for c in weather:
-        if c in full.columns:
-            X[c] = full[c]
+        X[c] = full[c]
     return X
 
 
@@ -77,8 +84,10 @@ def _cv_score(Xr, yr, tr_idx, alpha, folds=4, block=90):
     return float(np.mean(errs))
 
 
-def make_daily(gap=2, windows=(28,), alphas=(0.0,), cv=False, ar=True, weather=WEATHER, regions=REGIONS):
-    """Returns fit_predict(train, test) for evaluate.py. `windows` and `alphas` are the CV candidates (first = default)."""
+def make_daily(gap=2, windows=(28,), alphas=(0.0,), cv=False, ar=False, weather=WEATHER, regions=REGIONS,
+               drop_unknown=True):
+    """Returns fit_predict(train, test) for evaluate.py. `windows` and `alphas` are the CV candidates (first = default).
+    drop_unknown=False also trains on the days between the newest known demand and the block (the earlier behaviour)."""
     def fit_predict(train, test):
         full = pd.concat([train, test])
         y = np.log(full["energy"])
@@ -87,6 +96,8 @@ def make_daily(gap=2, windows=(28,), alphas=(0.0,), cv=False, ar=True, weather=W
         for reg in regions:
             tr_idx = train.xs(reg, level="region").index
             te_idx = test.xs(reg, level="region").index
+            if drop_unknown:
+                tr_idx = tr_idx[tr_idx <= te_idx.min() - pd.Timedelta(days=gap)]
             yr = y.xs(reg, level="region")
             best = (windows[0], alphas[0])
             if cv:
