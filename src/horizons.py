@@ -241,9 +241,13 @@ def run_horizon(kind, energy, start="2019-01-01", windows=(28,), cv=False, econ_
 
 
 def mape_table(units, col="forecast", exclude_covid=False):
+    """MAPE (%) of the period totals by region. exclude_covid drops the weeks and months that start between
+    March 2020 and December 2021; for yearly totals it drops 2020 and 2021."""
     d = units.copy()
     if exclude_covid:
-        d = d[~((d.unit >= "2020-03-01") & (d.unit <= "2021-12-31"))]
+        yearly = (d.unit.dt.dayofyear == 1).all()  # a year is dated 1 January, so 2020 starts before March
+        first = "2020-01-01" if yearly else "2020-03-01"
+        d = d[~((d.unit >= first) & (d.unit <= "2021-12-31"))]
     d["ape"] = 100 * (d[col] - d["actual"]).abs() / d["actual"]
     t = d.groupby("region").ape.mean().reindex(REGIONS)
     t["mean_of_regions"] = t.mean()
