@@ -1,19 +1,34 @@
 # India electricity demand forecasting
 
-Work in progress. Goal: forecast daily electricity demand for India's regional grids using calendar effects, COVID-19 policy levels, economic indicators and weather.
+Forecasts daily electricity demand for India's five regional grids (NR, WR, SR, ER, NER) and the country total, and uses the forecast errors to study weather-normalised demand growth and heat sensitivity. Data: Grid-India daily power supply position reports (compiled by Robbie Andrew) and Open-Meteo weather.
 
-## Status
-- **Report:** `notebooks/00_report.ipynb` sets out the data, the design decisions made so far and the evidence for each (with outputs saved).
-- Data exploration notebook: `notebooks/01_data_exploration.ipynb` (coverage, seasonality, weekly pattern, COVID periods, naive baselines).
-- **Models (version 1):** `notebooks/02_models.ipynb` logs every model tried and its back-test result. The final model forecasts each region's daily energy a day ahead with a regression on lags, day of week and previous-day weather plus an AR(1) correction: mean error 2.26% against 2.89% for "yesterday's demand". Code is in `src/`.
-- **Models (version 2.0):** `notebooks/03_models_v2.ipynb` follows the four demand-estimate timelines of CERC's Indian Electricity Grid Code 2023 (Regulation 32(2)(h), Table 5). Daily (due 10:00 the day before, demand known to D-2, 2-day-lead JMA weather forecast plus observed weather of D-2): 3.14% against 4.25% naive. Weekly, monthly and yearly estimates (anchor on the same period in earlier years x recent growth): 5.5%, 5.6% and 6.2%. `notebooks/testing_v2.ipynb` compares the archived forecasts with observed weather. Code: `src/daily_v2.py`, `src/horizons.py`, `src/weather_features.py`; `tools/fetch_forecast_weather.py` downloads the archived forecasts (`--lead 2`).
-- Next: weather forecasts as inputs, weekly and monthly horizons, state-level models.
+## Results (2026 test year, next-day forecast)
+| Model | Mean absolute percentage error |
+|---|---|
+| Naive (demand two days earlier) | 4.21% (same days as the models) |
+| Regression (OLS: lags, calendar, festival flags, weather forecast) | 2.75% |
+| OLS + LSTM on the OLS residuals | 2.65% |
+| LSTM alone | 3.06% |
+
+Summed over the five regions the all-India forecast has a 1.53% error. Details, checks and the analysis built on the forecast errors are in the notebooks below, starting with `notebooks/report.ipynb`.
+
+## Notebooks (`notebooks/`)
+| Notebook | Content |
+|---|---|
+| `report.ipynb` | Short report with the key results and plots |
+| `01_report.ipynb` | Data and design report: data checks, COVID policy levels, economic drivers, weather design, the models |
+| `eda.ipynb`, `eda_weekly.ipynb` | Exploratory data analysis (daily, weekly) |
+| `02_models.ipynb` | Models, version 1 (day-ahead regression) |
+| `03_models_v2.ipynb`, `analysis_v2.ipynb` | Daily regression with forecast weather and festival flags; the Table 5 horizons (daily, weekly, monthly, yearly); forecast-weather checks |
+| `04_lstm.ipynb`, `checks_lstm.ipynb` | LSTM on the regression residuals, tuning and tests |
+| `residuals.ipynb` | Residual analysis: bootstrap, bias, regression assumptions, prediction intervals, MAE, missing holidays, weather and storm features |
+| `weather_normalised_growth.ipynb` | Demand growth with weather removed |
+| `heat_sensitivity.ipynb` | Extra demand per cooling degree by year |
+
+The saved notebooks hide outputs that would show actual daily Grid-India values (the data has no stated licence for redistribution); `tools/make_public_notebooks.py` makes these copies from the working notebooks. Code is in `src/`; `tools/` has the helper scripts, including `tools/build_dashboard_csvs.py` for the Tableau data in `dashboard/`.
 
 ## Data
 Raw data is not included. See [`data/README.md`](data/README.md) for sources, citations and download instructions. COVID lockdown date sources are collected in [`docs/lockdown_date_sources.md`](docs/lockdown_date_sources.md).
 
 ## Running the notebooks
-Put the three CSV files in `data/` (see `data/README.md`), then open the notebooks in Jupyter (install with `pip install -r requirements.txt`: pandas, numpy, matplotlib, statsmodels).
-
-
-For the models, copy `.env.example` to `.env`, fill in the paths to `POSOCO_data.csv`, `weather_features_daily.csv` (built by the report), the OxCGRT file and (optionally) the monthly economic series, then run `02_models.ipynb` from the `notebooks/` folder. `ECON_DATA` is not used yet.
+Install with `pip install -r requirements.txt`, copy `.env.example` to `.env` and fill in the paths. Most notebooks are run from the `notebooks/` folder and read the data and generated files (`POSOCO_data.csv`, `weather_features_daily.csv`, `residuals_v2.csv`, the OxCGRT file, the monthly series) from the repository root, one level above `notebooks/`; these files are not committed. Cells that print actual daily values are hidden in the saved copies, and rerunning a notebook shows them again on your machine. `04_lstm.ipynb` needs PyTorch and Optuna in addition to `requirements.txt`.
