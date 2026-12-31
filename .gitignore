@@ -8,3 +8,10 @@ __pycache__/
 .env
 !config/cities.csv
 !config/festivals.csv
+!config/regional_festivals.csv
+private/
+notebooks_public/
+notebooks/old/
+*.db
+*.pkl
+*.bt
