@@ -2,8 +2,10 @@
 data/*
 !data/README.md
 *.csv
-# Power BI report files hold a copy of the data
+# Dashboard workbooks hold a copy of the data
 *.pbix
+*.twbx
+*.hyper
 .ipynb_checkpoints/
 __pycache__/
 .venv/
