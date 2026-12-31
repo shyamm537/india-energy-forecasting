@@ -2,6 +2,8 @@
 data/*
 !data/README.md
 *.csv
+# Power BI report files hold a copy of the data
+*.pbix
 .ipynb_checkpoints/
 __pycache__/
 .venv/
