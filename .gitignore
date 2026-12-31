@@ -2,6 +2,10 @@
 data/*
 !data/README.md
 *.csv
+# Dashboard workbooks hold a copy of the data
+*.pbix
+*.twbx
+*.hyper
 .ipynb_checkpoints/
 __pycache__/
 .venv/
